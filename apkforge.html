@@ -229,11 +229,11 @@
 
           if (isWebView) {
             dlBtn.onclick = () => {
-              window.location.href = data.downloadUrl;
+              window.location.href = `${data.downloadUrl}#${currentAppName}.apk`;
             };
             dlBtn.style.display = 'block';
             document.getElementById('buildBtn').disabled = false;
-            log('SUCCESS! Tap below to download APK via browser.');
+            log(`SUCCESS! Tap below to download & install ${currentAppName}.apk.`);
             return;
           }
 
