@@ -81,28 +81,28 @@
 <body>
   <div class="container">
     <header>
-      <h1>&gt;_ APKFORGE v1.0</h1>
+      <h1>&gt;_ APKFORGE v1.1</h1>
       <span class="badge">CLOUD ENGINE</span>
     </header>
 
     <div class="field">
       <label>GITHUB PERSONAL ACCESS TOKEN (Repo + Workflow scope)</label>
-      <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx" />
+      <input type="password" id="ghToken" autocomplete="new-password" placeholder="ghp_xxxxxxxxxxxx" />
     </div>
 
     <div class="field">
       <label>TARGET ENGINE REPO (username/repo)</label>
-      <input type="text" id="ghRepo" placeholder="yourusername/apk-builder-engine" />
+      <input type="text" id="ghRepo" value="alex279-sourc/apk-builder-engine" />
     </div>
 
     <div class="field">
       <label>APP DISPLAY NAME</label>
-      <input type="text" id="appName" value="TiffinMate" />
+      <input type="text" id="appName" value="APK builder" />
     </div>
 
     <div class="field">
       <label>PACKAGE ID</label>
-      <input type="text" id="pkgId" value="com.amish.tiffinmate" />
+      <input type="text" id="pkgId" value="com.amish.apkbuilder" />
     </div>
 
     <div class="tabs">
@@ -117,7 +117,7 @@
 
     <div class="field" id="urlInputBox" style="display:none;">
       <label>WEB APP URL (HTTPS)</label>
-      <input type="url" id="targetUrl" placeholder="https://yourusername.github.io/app/" />
+      <input type="url" id="targetUrl" placeholder="https://alex279-sourc.github.io/app/" />
     </div>
 
     <div class="field">
@@ -127,7 +127,7 @@
 
     <button class="build-btn" id="buildBtn" onclick="startBuild()">[ EXECUTE APK BUILD ]</button>
 
-    <div class="terminal" id="logBox">&gt; System ready. Enter GitHub credentials &amp; app config.</div>
+    <div class="terminal" id="logBox">&gt; System ready. Enter GitHub token &amp; app config.</div>
     <a class="dl-link" id="actionsLink" target="_blank">OPEN GITHUB ACTIONS TO DOWNLOAD APK &rarr;</a>
   </div>
 
@@ -135,16 +135,23 @@
     let mode = 'html';
     const logBox = document.getElementById('logBox');
 
-    // Persist token & repo locally on your phone
     window.onload = () => {
-      if (localStorage.getItem('apkforge_token')) document.getElementById('ghToken').value = localStorage.getItem('apkforge_token');
-      if (localStorage.getItem('apkforge_repo')) document.getElementById('ghRepo').value = localStorage.getItem('apkforge_repo');
+      const savedToken = localStorage.getItem('apkforge_token');
+      const savedRepo = localStorage.getItem('apkforge_repo');
+      if (savedToken) document.getElementById('ghToken').value = savedToken;
+      if (savedRepo && !savedRepo.includes('your-github-username')) {
+        document.getElementById('ghRepo').value = savedRepo;
+      }
     };
 
     function log(msg) {
       const time = new Date().toLocaleTimeString([], { hour12: false });
       logBox.textContent += `\n[${time}] ${msg}`;
       logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
     }
 
     function switchMode(selected) {
@@ -245,6 +252,9 @@
           await uploadFileToRepo(repo, token, 'payload/icon.png', b64Icon, `Update icon for ${appName}`);
         }
 
+        log('Syncing repository branch ref...');
+        await sleep(2500);
+
         log('Dispatching GitHub Actions APK compiler...');
         await githubApi(repo, token, 'actions/workflows/build-apk.yml/dispatches', 'POST', {
           ref: 'main',
@@ -259,7 +269,6 @@
         dlLink.href = `https://github.com/${repo}/actions`;
         dlLink.style.display = 'block';
 
-        // Poll latest workflow run every 8 seconds
         setTimeout(() => pollBuildStatus(repo, token), 6000);
 
       } catch (err) {
@@ -292,5 +301,4 @@
     }
   </script>
 </body>
-      </html>
-      
+</html>
