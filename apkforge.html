@@ -69,12 +69,6 @@
       color: #a7f3d0; min-height: 110px; max-height: 220px;
       overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
     }
-    .dl-link {
-      display: none; margin-top: 12px; padding: 13px;
-      text-align: center; background: var(--accent);
-      color: #051b11; text-decoration: none;
-      border-radius: 6px; font-weight: bold; font-size: 0.92rem;
-    }
   </style>
 </head>
 <body>
@@ -117,7 +111,7 @@
     <button class="build-btn" id="buildBtn" onclick="startBuild()">[ GENERATE ANDROID APK ]</button>
 
     <div class="terminal" id="logBox">&gt; Ready! Fill app details and tap Generate Android APK.</div>
-    <a class="dl-link" id="downloadApkBtn" download="app-release.apk">⬇ DOWNLOAD SIGNED APK</a>
+    <button class="build-btn" id="downloadApkBtn" style="display:none; margin-top:12px;">⬇ DOWNLOAD SIGNED APK</button>
   </div>
 
   <script>
@@ -182,7 +176,6 @@
       const dlBtn = document.getElementById('downloadApkBtn');
       btn.disabled = true;
       dlBtn.style.display = 'none';
-      dlBtn.removeAttribute('href');
       logBox.textContent = '> Preparing build package...';
 
       try {
@@ -231,24 +224,42 @@
         }
 
         if (data.ready && data.downloadUrl) {
-          log('Fetching signed APK binary...');
           const dlBtn = document.getElementById('downloadApkBtn');
+          const isWebView = /; wv\)/i.test(navigator.userAgent);
+
+          if (isWebView) {
+            dlBtn.onclick = () => {
+              window.location.href = data.downloadUrl;
+            };
+            dlBtn.style.display = 'block';
+            document.getElementById('buildBtn').disabled = false;
+            log('SUCCESS! Tap below to download APK via browser.');
+            return;
+          }
+
+          log('Preparing direct APK download...');
           try {
             const apkRes = await fetch(data.downloadUrl);
             if (!apkRes.ok) throw new Error('HTTP ' + apkRes.status);
             const apkBlob = await apkRes.blob();
             activeBlobUrl = URL.createObjectURL(apkBlob);
-            dlBtn.href = activeBlobUrl;
-            dlBtn.download = `${currentAppName}.apk`;
-            dlBtn.removeAttribute('target');
+
+            dlBtn.onclick = () => {
+              const a = document.createElement('a');
+              a.href = activeBlobUrl;
+              a.download = `${currentAppName}.apk`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            };
             dlBtn.style.display = 'block';
             log(`SUCCESS! Tap below to download ${currentAppName}.apk.`);
           } catch (fetchErr) {
-            dlBtn.href = data.downloadUrl;
-            dlBtn.target = '_blank';
-            dlBtn.rel = 'noopener';
+            dlBtn.onclick = () => {
+              window.location.href = data.downloadUrl;
+            };
             dlBtn.style.display = 'block';
-            log('SUCCESS! Tap below to open direct APK download.');
+            log('SUCCESS! Tap below to download APK.');
           }
           document.getElementById('buildBtn').disabled = false;
           return;
