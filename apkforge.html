@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>APKFORGE // Terminal Build Engine</title>
+  <style>
+    :root {
+      --bg: #0a0c10;
+      --panel: #11151c;
+      --border: #1f2937;
+      --accent: #10b981;
+      --accent-dim: rgba(16, 185, 129, 0.15);
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Courier New', monospace; }
+    body {
+      margin: 0; padding: 16px;
+      background: var(--bg); color: var(--text);
+      display: flex; justify-content: center;
+    }
+    .container {
+      width: 100%; max-width: 480px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px; margin-bottom: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    header h1 { margin: 0; font-size: 1.1rem; color: var(--accent); letter-spacing: 1px; }
+    .badge {
+      font-size: 0.7rem; padding: 3px 8px;
+      background: var(--accent-dim); color: var(--accent);
+      border: 1px solid var(--accent); border-radius: 4px;
+    }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 5px; }
+    input[type="text"], input[type="password"], input[type="url"], input[type="file"] {
+      width: 100%; padding: 10px;
+      background: #07090c; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      font-size: 0.88rem; outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      flex: 1; padding: 8px; text-align: center; font-size: 0.8rem;
+      background: #07090c; border: 1px solid var(--border);
+      color: var(--muted); border-radius: 6px; cursor: pointer;
+    }
+    .tab.active { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+    button.build-btn {
+      width: 100%; padding: 13px;
+      background: var(--accent); color: #051b11;
+      font-weight: bold; font-size: 0.95rem;
+      border: none; border-radius: 6px; cursor: pointer;
+      margin-top: 6px;
+    }
+    button.build-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .terminal {
+      margin-top: 16px; padding: 12px;
+      background: #050709; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 0.76rem;
+      color: #a7f3d0; min-height: 110px; max-height: 220px;
+      overflow-y: auto; white-space: pre-wrap; line-height: 1.45;
+    }
+    .dl-link {
+      display: none; margin-top: 12px; padding: 12px;
+      text-align: center; background: var(--accent-dim);
+      border: 1px solid var(--accent); color: var(--accent);
+      text-decoration: none; border-radius: 6px; font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>&gt;_ APKFORGE v1.0</h1>
+      <span class="badge">CLOUD ENGINE</span>
+    </header>
+
+    <div class="field">
+      <label>GITHUB PERSONAL ACCESS TOKEN (Repo + Workflow scope)</label>
+      <input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx" />
+    </div>
+
+    <div class="field">
+      <label>TARGET ENGINE REPO (username/repo)</label>
+      <input type="text" id="ghRepo" placeholder="yourusername/apk-builder-engine" />
+    </div>
+
+    <div class="field">
+      <label>APP DISPLAY NAME</label>
+      <input type="text" id="appName" value="TiffinMate" />
+    </div>
+
+    <div class="field">
+      <label>PACKAGE ID</label>
+      <input type="text" id="pkgId" value="com.amish.tiffinmate" />
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" id="tabHtml" onclick="switchMode('html')">BUNDLE HTML FILE</div>
+      <div class="tab" id="tabUrl" onclick="switchMode('url')">WRAP LIVE URL</div>
+    </div>
+
+    <div class="field" id="htmlInputBox">
+      <label>SELECT SINGLE-FILE INDEX.HTML</label>
+      <input type="file" id="htmlFile" accept=".html,.htm" />
+    </div>
+
+    <div class="field" id="urlInputBox" style="display:none;">
+      <label>WEB APP URL (HTTPS)</label>
+      <input type="url" id="targetUrl" placeholder="https://yourusername.github.io/app/" />
+    </div>
+
+    <div class="field">
+      <label>APP ICON (PNG, Optional - 512x512 recommended)</label>
+      <input type="file" id="iconFile" accept="image/png" />
+    </div>
+
+    <button class="build-btn" id="buildBtn" onclick="startBuild()">[ EXECUTE APK BUILD ]</button>
+
+    <div class="terminal" id="logBox">&gt; System ready. Enter GitHub credentials &amp; app config.</div>
+    <a class="dl-link" id="actionsLink" target="_blank">OPEN GITHUB ACTIONS TO DOWNLOAD APK &rarr;</a>
+  </div>
+
+  <script>
+    let mode = 'html';
+    const logBox = document.getElementById('logBox');
+
+    // Persist token & repo locally on your phone
+    window.onload = () => {
+      if (localStorage.getItem('apkforge_token')) document.getElementById('ghToken').value = localStorage.getItem('apkforge_token');
+      if (localStorage.getItem('apkforge_repo')) document.getElementById('ghRepo').value = localStorage.getItem('apkforge_repo');
+    };
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      logBox.textContent += `\n[${time}] ${msg}`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function switchMode(selected) {
+      mode = selected;
+      document.getElementById('tabHtml').classList.toggle('active', mode === 'html');
+      document.getElementById('tabUrl').classList.toggle('active', mode === 'url');
+      document.getElementById('htmlInputBox').style.display = mode === 'html' ? 'block' : 'none';
+      document.getElementById('urlInputBox').style.display = mode === 'url' ? 'block' : 'none';
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function githubApi(repo, token, path, method = 'GET', body = null) {
+      const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+        method,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: body ? JSON.stringify(body) : null
+      });
+      if (!res.ok && res.status !== 204 && res.status !== 404) {
+        const err = await res.json();
+        throw new Error(err.message || `HTTP ${res.status}`);
+      }
+      return res.status === 204 || res.status === 404 ? null : res.json();
+    }
+
+    async function uploadFileToRepo(repo, token, repoPath, base64Content, commitMsg) {
+      const existing = await githubApi(repo, token, `contents/${repoPath}`);
+      const payload = { message: commitMsg, content: base64Content };
+      if (existing && existing.sha) payload.sha = existing.sha;
+      await githubApi(repo, token, `contents/${repoPath}`, 'PUT', payload);
+    }
+
+    async function deleteFileIfExists(repo, token, repoPath) {
+      const existing = await githubApi(repo, token, `contents/${repoPath}`);
+      if (existing && existing.sha) {
+        await githubApi(repo, token, `contents/${repoPath}`, 'DELETE', {
+          message: `Clean ${repoPath}`,
+          sha: existing.sha
+        });
+      }
+    }
+
+    async function startBuild() {
+      const token = document.getElementById('ghToken').value.trim();
+      const repo = document.getElementById('ghRepo').value.trim();
+      const appName = document.getElementById('appName').value.trim();
+      const pkgId = document.getElementById('pkgId').value.trim();
+      const htmlFile = document.getElementById('htmlFile').files[0];
+      const iconFile = document.getElementById('iconFile').files[0];
+      const targetUrl = document.getElementById('targetUrl').value.trim();
+
+      if (!token || !repo || !appName || !pkgId) {
+        log('ERROR: Missing token, repo, app name, or package ID.');
+        return;
+      }
+      if (mode === 'html' && !htmlFile) {
+        log('ERROR: Select an index.html file to bundle.');
+        return;
+      }
+      if (mode === 'url' && !targetUrl) {
+        log('ERROR: Enter a valid HTTPS URL.');
+        return;
+      }
+
+      localStorage.setItem('apkforge_token', token);
+      localStorage.setItem('apkforge_repo', repo);
+
+      const btn = document.getElementById('buildBtn');
+      const dlLink = document.getElementById('actionsLink');
+      btn.disabled = true;
+      dlLink.style.display = 'none';
+      logBox.textContent = '> Initializing APK build sequence...';
+
+      try {
+        if (mode === 'html') {
+          log('Uploading index.html payload to GitHub...');
+          const b64Html = await fileToBase64(htmlFile);
+          await uploadFileToRepo(repo, token, 'payload/index.html', b64Html, `Bundle HTML for ${appName}`);
+        } else {
+          log('URL mode active. Cleaning old HTML payload...');
+          await deleteFileIfExists(repo, token, 'payload/index.html');
+        }
+
+        if (iconFile) {
+          log('Uploading custom PNG app icon...');
+          const b64Icon = await fileToBase64(iconFile);
+          await uploadFileToRepo(repo, token, 'payload/icon.png', b64Icon, `Update icon for ${appName}`);
+        }
+
+        log('Dispatching GitHub Actions APK compiler...');
+        await githubApi(repo, token, 'actions/workflows/build-apk.yml/dispatches', 'POST', {
+          ref: 'main',
+          inputs: {
+            app_name: appName,
+            package_id: pkgId,
+            target_url: mode === 'url' ? targetUrl : ''
+          }
+        });
+
+        log('Build triggered! Waiting for runner status...');
+        dlLink.href = `https://github.com/${repo}/actions`;
+        dlLink.style.display = 'block';
+
+        // Poll latest workflow run every 8 seconds
+        setTimeout(() => pollBuildStatus(repo, token), 6000);
+
+      } catch (err) {
+        log(`FATAL ERROR: ${err.message}`);
+        btn.disabled = false;
+      }
+    }
+
+    async function pollBuildStatus(repo, token) {
+      try {
+        const data = await githubApi(repo, token, 'actions/runs?per_page=1');
+        if (data && data.workflow_runs && data.workflow_runs.length > 0) {
+          const run = data.workflow_runs[0];
+          log(`Runner Status: ${run.status.toUpperCase()} ${run.conclusion ? '(' + run.conclusion.toUpperCase() + ')' : ''}`);
+          if (run.status === 'completed') {
+            document.getElementById('buildBtn').disabled = false;
+            if (run.conclusion === 'success') {
+              log('SUCCESS! Tap the green button below to download your signed APK artifact.');
+            } else {
+              log('BUILD FAILED. Open GitHub Actions link below to inspect logs.');
+            }
+            return;
+          }
+        }
+        setTimeout(() => pollBuildStatus(repo, token), 8000);
+      } catch (e) {
+        log(`Polling paused: ${e.message}`);
+        document.getElementById('buildBtn').disabled = false;
+      }
+    }
+  </script>
+</body>
+      </html>
+      
