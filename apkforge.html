@@ -145,6 +145,27 @@
       });
     }
 
+    function iconToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, 256, 256);
+          resolve(canvas.toDataURL('image/png').split(',')[1]);
+        };
+        img.onerror = (err) => {
+          URL.revokeObjectURL(url);
+          reject(err);
+        };
+        img.src = url;
+      });
+    }
+
     async function startBuild() {
       const appName = document.getElementById('appName').value.trim();
       const pkgId = document.getElementById('pkgId').value.trim().toLowerCase();
@@ -184,7 +205,7 @@
           packageId: pkgId,
           targetUrl: mode === 'url' ? targetUrl : '',
           htmlBase64: mode === 'html' ? await fileToBase64(htmlFile) : '',
-          iconBase64: iconFile ? await fileToBase64(iconFile) : ''
+          iconBase64: iconFile ? await iconToBase64(iconFile) : ''
         };
 
         log('Sending build request to cloud compiler...');
